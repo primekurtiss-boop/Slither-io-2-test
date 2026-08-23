@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Slither.io</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; overflow: hidden;
+    background: #0b0e14;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    color: #e6e9f2;
+    height: 100%;
+    overscroll-behavior: none;
+    touch-action: none;
+    -webkit-user-select: none; user-select: none;
+  }
+  #game { display: block; background: #0b0e14; touch-action: none; }
+
+  #hud {
+    position: fixed; top: 16px; left: 16px;
+    pointer-events: none;
+    background: rgba(15,18,32,0.68);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 14px;
+    padding: 12px 16px;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    min-width: 190px;
+  }
+  .hudRow { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #8891a8; margin-bottom: 8px; }
+  .hudRow:last-of-type { margin-bottom: 0; }
+  .hudIcon { font-size: 14px; }
+  .hudVal { margin-left: auto; color: #e6e9f2; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .barTrack {
+    width: 100%; height: 7px; border-radius: 999px; background: rgba(255,255,255,0.08);
+    overflow: hidden; margin-top: 6px;
+  }
+  .barFill {
+    height: 100%; border-radius: 999px;
+    background: linear-gradient(90deg, #4ade80, #22d3ee);
+    width: 40%; transition: width 0.15s ease;
+  }
+  #boostBar .barFill {
+    background: linear-gradient(90deg, #fb923c, #facc15);
+  }
+
+  #leaderboard {
+    position: fixed; top: 16px; right: 16px;
+    background: rgba(15,18,32,0.68);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 14px;
+    padding: 12px 16px 10px; min-width: 175px;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+  }
+  #leaderboard h3 {
+    margin: 0 0 8px; font-size: 11px; color: #565e77; letter-spacing: 1.5px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  #leaderboard ol { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+  #leaderboard li {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 5px; color: #a8b0c4;
+  }
+  #leaderboard li .rank {
+    width: 16px; height: 16px; border-radius: 4px; background: rgba(255,255,255,0.07);
+    font-size: 10px; display: flex; align-items: center; justify-content: center; color: #8891a8; flex-shrink: 0;
+  }
+  #leaderboard li:nth-child(1) .rank { background: #facc15; color: #14161f; }
+  #leaderboard li:nth-child(2) .rank { background: #cbd5e1; color: #14161f; }
+  #leaderboard li:nth-child(3) .rank { background: #d19a5c; color: #14161f; }
+  #leaderboard li .lbName { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #leaderboard li .lbScore { color: #565e77; font-variant-numeric: tabular-nums; }
+  #leaderboard li.me { color: #4ade80; font-weight: 700; }
+  #leaderboard li.me .lbScore { color: #4ade80; }
+
+  #minimap {
+    position: fixed; bottom: 16px; right: 16px;
+    width: 128px; height: 128px; border-radius: 50%;
+    background: rgba(15,18,32,0.68);
+    border: 1px solid rgba(255,255,255,0.06);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+  }
+
+  #overlay {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 10; overflow: hidden;
+    background: radial-gradient(circle at 50% 30%, rgba(23,32,58,0.55) 0%, rgba(9,11,19,0.82) 75%);
+  }
+  #overlay.hidden { display: none; }
+
+  #bgFx { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .orb {
+    position: absolute; border-radius: 50%; opacity: 0.55; filter: blur(1px);
+    animation: floaty 9s ease-in-out infinite;
+    box-shadow: 0 0 12px currentColor;
+  }
+  @keyframes floaty {
+    0%, 100% { transform: translateY(0) translateX(0); }
+    50% { transform: translateY(-30px) translateX(14px); }
+  }
+
+  .menuCard {
+    position: relative; z-index: 2;
+    display: flex; flex-direction: column; align-items: center;
+    gap: 16px; text-align: center; padding: 40px 44px;
+    background: rgba(15,18,32,0.72);
+    border: 1px solid rgba(74,222,128,0.25);
+    border-radius: 22px;
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.03), 0 25px 70px rgba(0,0,0,0.55), 0 0 40px rgba(74,222,128,0.08);
+    backdrop-filter: blur(10px);
+    max-width: 420px;
+    animation: cardIn 0.5s ease;
+  }
+  @keyframes cardIn {
+    from { opacity: 0; transform: translateY(14px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .logoRow { display: flex; align-items: center; gap: 10px; }
+  .logoDot {
+    width: 14px; height: 14px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #86efac, #22c55e);
+    box-shadow: 0 0 14px #4ade80;
+  }
+  #overlay h1 {
+    margin: 0; font-size: 36px; letter-spacing: 2px; font-weight: 800;
+    background: linear-gradient(90deg, #4ade80, #22d3ee);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    text-shadow: 0 0 30px rgba(74,222,128,0.25);
+  }
+  #overlay h2 {
+    margin: 0; font-size: 26px; letter-spacing: 1px; color: #e6e9f2; font-weight: 700;
+  }
+  #overlay p { margin: 0; color: #8891a8; max-width: 340px; line-height: 1.55; font-size: 14px; }
+  #nameInput {
+    background: #10131f; border: 1px solid #2a2f4a; color: #e6e9f2;
+    padding: 12px 16px; border-radius: 10px; font-size: 15px; text-align: center; width: 230px;
+    outline: none; transition: border-color 0.2s;
+    -webkit-user-select: text; user-select: text; touch-action: manipulation;
+  }
+  #nameInput:focus { border-color: #4ade80; }
+  .menuBtn {
+    background: linear-gradient(90deg, #4ade80, #22d3ee);
+    border: none; color: #0a0c16; font-weight: 700;
+    padding: 14px 34px; border-radius: 999px; font-size: 16px; cursor: pointer;
+    box-shadow: 0 8px 24px rgba(74,222,128,0.25);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .menuBtn:hover { transform: translateY(-2px) scale(1.03); box-shadow: 0 10px 30px rgba(74,222,128,0.35); }
+  .menuBtn.secondary {
+    background: #1b2033; color: #e6e9f2; box-shadow: none; border: 1px solid #2a2f4a;
+  }
+  .menuBtn.secondary:hover { border-color: #4ade80; box-shadow: none; }
+  .btnRow { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  #controlsHint { font-size: 12px; color: #565e77; }
+  .kbd { background: #171b2e; border: 1px solid #2a2f4a; border-radius: 5px; padding: 2px 7px; font-family: monospace; }
+
+  .skinPicker { width: 100%; }
+  .skinLabel { font-size: 11px; letter-spacing: 1.5px; color: #565e77; margin-bottom: 8px; }
+  .skinGrid {
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px;
+    justify-items: center;
+  }
+  .skinSwatch {
+    width: 34px; height: 34px; border-radius: 50%; cursor: pointer;
+    border: 2px solid transparent; position: relative;
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.06), inset 0 0 6px rgba(0,0,0,0.25);
+    transition: transform 0.15s ease, border-color 0.15s ease;
+  }
+  .skinSwatch:hover { transform: scale(1.1); }
+  .skinSwatch.selected {
+    border-color: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,0.15), 0 0 14px rgba(255,255,255,0.35);
+    transform: scale(1.12);
+  }
+  .skinSwatch.rainbow { background: conic-gradient(red, orange, yellow, green, blue, violet, red); }
+  .skinSwatch.stripe {
+    background: repeating-linear-gradient(45deg, var(--c1) 0 6px, var(--c2) 6px 12px);
+  }
+  .skinSwatch.glow { box-shadow: 0 0 0 1px rgba(255,255,255,0.06), 0 0 12px var(--c1), inset 0 0 6px rgba(0,0,0,0.25); }
+
+  #pauseOverlay {
+    position: fixed; inset: 0; z-index: 11;
+    background: rgba(6,8,14,0.72); backdrop-filter: blur(3px);
+    display: flex; align-items: center; justify-content: center;
+  }
+  #pauseOverlay.hidden { display: none; }
+
+  #boostBtn {
+    position: fixed; left: 22px; bottom: 26px;
+    width: 76px; height: 76px; border-radius: 50%;
+    display: none; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 35% 30%, #fb923c, #ea6a1f);
+    box-shadow: 0 8px 22px rgba(0,0,0,0.4), 0 0 18px rgba(251,146,60,0.4);
+    border: 2px solid rgba(255,255,255,0.25);
+    color: #0a0c16; font-weight: 800; font-size: 12px; letter-spacing: 1px;
+    z-index: 5; user-select: none; -webkit-tap-highlight-color: transparent;
+    touch-action: none; transition: transform 0.1s ease, box-shadow 0.1s ease;
+  }
+  #boostBtn.active {
+    transform: scale(0.9);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4), 0 0 28px rgba(251,146,60,0.7);
+  }
+
+  @media (pointer: coarse) {
+    #boostBtn { display: flex; }
+  }
+
+  @media (max-width: 560px) {
+    .menuCard { padding: 28px 22px; max-width: 88vw; gap: 12px; }
+    #overlay h1 { font-size: 28px; }
+    #overlay p { font-size: 13px; }
+    #nameInput { width: 100%; max-width: 220px; }
+    .skinGrid { grid-template-columns: repeat(5, 1fr); gap: 7px; }
+    .skinSwatch { width: 28px; height: 28px; }
+    #hud { top: 10px; left: 10px; padding: 9px 12px; min-width: 150px; }
+    .hudRow { font-size: 12px; margin-bottom: 6px; }
+    #leaderboard { top: 10px; right: 10px; padding: 9px 12px; min-width: 130px; }
+    #leaderboard ol { font-size: 12px; }
+    #minimap { width: 88px; height: 88px; bottom: 10px; right: 10px; }
+    #boostBtn { width: 64px; height: 64px; font-size: 11px; left: 14px; bottom: 18px; }
+    .btnRow { flex-direction: column; width: 100%; }
+    .menuBtn { width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div class="hudRow"><span class="hudIcon">🐍</span>Length<span class="hudVal" id="lenVal">10</span></div>
+  <div class="hudRow"><span class="hudIcon">✦</span>Score<span class="hudVal" id="scoreVal">0</span></div>
+  <div id="boostBar"><div class="barTrack"><div class="barFill" id="boostFill" style="width:100%"></div></div></div>
+</div>
+
+<div id="leaderboard">
+  <h3>🏆 LEADERBOARD</h3>
+  <ol id="lbList"></ol>
+</div>
+
+<canvas id="minimap" width="120" height="120"></canvas>
+
+<div id="boostBtn">BOOST</div>
+
+<div id="overlay">
+  <div id="bgFx"></div>
+  <div class="menuCard">
+    <div class="logoRow"><span class="logoDot"></span><h1>Slither.io</h1></div>
+    <p>Guide your snake with the mouse (or drag on mobile). Eat the glowing orbs to grow. Hold click or space to boost — it burns length and drops food behind you. Touch another snake's body and it's over. Avoid the outer wall.</p>
+    <input id="nameInput" type="text" placeholder="Enter a nickname" maxlength="16" value="Player">
+    <div class="skinPicker">
+      <div class="skinLabel">CHOOSE YOUR SKIN</div>
+      <div id="skinGrid" class="skinGrid"></div>
+    </div>
+    <button id="startBtn" class="menuBtn">Play</button>
+    <div id="controlsHint">Mouse to steer &nbsp;•&nbsp; <span class="kbd">Click</span> / <span class="kbd">Space</span> boost &nbsp;•&nbsp; <span class="kbd">Esc</span> pause</div>
+  </div>
+</div>
+
+<div id="pauseOverlay" class="hidden">
+  <div class="menuCard">
+    <h2>Paused</h2>
+    <p>Take a breather. Your snake is waiting.</p>
+    <div class="btnRow">
+      <button id="resumeBtn" class="menuBtn">Resume</button>
+      <button id="restartBtn" class="menuBtn secondary">Restart</button>
+      <button id="quitBtn" class="menuBtn secondary">Main Menu</button>
+    </div>
+    <div id="controlsHint">Press <span class="kbd">Esc</span> to resume</div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const mmCanvas = document.getElementById('minimap');
+  const mmCtx = mmCanvas.getContext('2d');
+  const overlay = document.getElementById('overlay');
+  const startBtn = document.getElementById('startBtn');
+  const nameInput = document.getElementById('nameInput');
+  const lenVal = document.getElementById('lenVal');
+  const scoreVal = document.getElementById('scoreVal');
+  const lbList = document.getElementById('lbList');
+  const pauseOverlay = document.getElementById('pauseOverlay');
+  const resumeBtn = document.getElementById('resumeBtn');
+  const restartBtn = document.getElementById('restartBtn');
+  const quitBtn = document.getElementById('quitBtn');
+  const bgFx = document.getElementById('bgFx');
+  const boostFill = document.getElementById('boostFill');
+  const skinGrid = document.getElementById('skinGrid');
+
+  const SKINS = [
+    { id:'green',   type:'solid',  c1:'#4ade80' },
+    { id:'cyan',     type:'solid',  c1:'#22d3ee' },
+    { id:'red',      type:'solid',  c1:'#f87171' },
+    { id:'purple',   type:'solid',  c1:'#c084fc' },
+    { id:'gold',     type:'solid',  c1:'#facc15' },
+    { id:'pink',     type:'solid',  c1:'#f472b6' },
+    { id:'orange',   type:'solid',  c1:'#fb923c' },
+    { id:'lime',     type:'solid',  c1:'#a3e635' },
+    { id:'stripeGC', type:'stripe', c1:'#4ade80', c2:'#22d3ee' },
+    { id:'stripeRP', type:'stripe', c1:'#f87171', c2:'#c084fc' },
+    { id:'glowCyan', type:'glow',   c1:'#22d3ee' },
+    { id:'rainbow',  type:'rainbow', c1:'#f87171' }
+  ];
+  let selectedSkin = SKINS[0];
+
+  (function buildSkinGrid(){
+    SKINS.forEach((skin) => {
+      const el = document.createElement('div');
+      el.className = 'skinSwatch ' + skin.type + (skin === selectedSkin ? ' selected' : '');
+      if (skin.type === 'solid' || skin.type === 'glow') el.style.background = skin.c1;
+      if (skin.type === 'stripe'){ el.style.setProperty('--c1', skin.c1); el.style.setProperty('--c2', skin.c2); }
+      if (skin.type === 'glow'){ el.style.setProperty('--c1', skin.c1); }
+      el.title = skin.id;
+      el.addEventListener('click', () => {
+        selectedSkin = skin;
+        skinGrid.querySelectorAll('.skinSwatch').forEach(n => n.classList.remove('selected'));
+        el.classList.add('selected');
+      });
+      skinGrid.appendChild(el);
+    });
+  })();
+
+  (function spawnBgOrbs(){
+    const colors = ['#4ade80','#22d3ee','#f87171','#facc15','#c084fc'];
+    for (let i=0;i<22;i++){
+      const o = document.createElement('div');
+      const size = 4 + Math.random()*10;
+      o.className = 'orb';
+      o.style.width = size+'px';
+      o.style.height = size+'px';
+      o.style.left = Math.random()*100+'%';
+      o.style.top = Math.random()*100+'%';
+      o.style.color = colors[Math.floor(Math.random()*colors.length)];
+      o.style.background = 'currentColor';
+      o.style.animationDelay = (Math.random()*9)+'s';
+      o.style.animationDuration = (7+Math.random()*6)+'s';
+      bgFx.appendChild(o);
+    }
+  })();
+
+  let W, H;
+  function resize(){
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const WORLD_RADIUS = 2600;
+  const FOOD_COUNT = 380;
+  const BOT_COUNT = 9;
+  const BOT_COLORS = ['#f87171','#c084fc','#fb923c','#38bdf8','#facc15','#f472b6','#a3e635','#fb7185','#2dd4bf'];
+  const BOT_NAMES = ['Viper','Nibbler','Zoro','Ghost','Blaze','Nova','Rex','Fang','Echo','Kobra','Dash','Storm'];
+
+  let food = [];
+  let snakes = [];
+  let player = null;
+  let running = false;
+  let paused = false;
+  let mouse = { x: 0, y: 0 };
+  let boosting = false;
+  let lastTime = 0;
+
+  // ----- Animated menu background -----
+  let menuActive = true;
+  let menuLastTime = 0;
+  const menuSnakes = [];
+
+  function initMenuSnakes(){
+    menuSnakes.length = 0;
+    const colors = ['#4ade80','#22d3ee','#f87171','#facc15','#c084fc','#fb923c','#a3e635','#f472b6'];
+    const count = 7;
+    for (let i=0;i<count;i++){
+      const angle = rand(0, Math.PI*2);
+      menuSnakes.push({
+        x: rand(0,W), y: rand(0,H),
+        angle, targetAngle: angle,
+        speed: rand(45,85),
+        color: colors[i % colors.length],
+        path: [],
+        turnTimer: rand(0.5,2)
+      });
+    }
+  }
+
+  function updateMenuSnake(s, dt){
+    s.turnTimer -= dt;
+    if (s.turnTimer <= 0){
+      s.targetAngle += rand(-1.4,1.4);
+      s.turnTimer = rand(1,2.4);
+    }
+    let diff = ((s.targetAngle - s.angle + Math.PI*3) % (Math.PI*2)) - Math.PI;
+    const maxTurn = 1.4 * dt;
+    if (Math.abs(diff) < maxTurn) s.angle = s.targetAngle;
+    else s.angle += Math.sign(diff)*maxTurn;
+
+    s.x += Math.cos(s.angle) * s.speed * dt;
+    s.y += Math.sin(s.angle) * s.speed * dt;
+
+    const pad = 70;
+    if (s.x < -pad) s.x = W + pad;
+    if (s.x > W + pad) s.x = -pad;
+    if (s.y < -pad) s.y = H + pad;
+    if (s.y > H + pad) s.y = -pad;
+
+    s.path.unshift({x:s.x, y:s.y});
+    if (s.path.length > 45) s.path.length = 45;
+  }
+
+  function drawMenuSnake(s){
+    const spacing = 9, r = 8;
+    const segCount = 13;
+    for (let i=0; i<segCount; i++){
+      const targetDist = i*spacing;
+      let accum = 0;
+      let px = s.path.length ? s.path[0].x : s.x;
+      let py = s.path.length ? s.path[0].y : s.y;
+      for (let j=1; j<s.path.length; j++){
+        const dx = s.path[j].x - s.path[j-1].x, dy = s.path[j].y - s.path[j-1].y;
+        const segLen = Math.sqrt(dx*dx+dy*dy);
+        if (accum + segLen >= targetDist){
+          const remain = targetDist - accum;
+          const t = segLen === 0 ? 0 : remain/segLen;
+          px = s.path[j-1].x + dx*t;
+          py = s.path[j-1].y + dy*t;
+          break;
+        }
+        accum += segLen; px = s.path[j].x; py = s.path[j].y;
+      }
+      ctx.globalAlpha = Math.max(0.06, 0.42 - i*0.03);
+      ctx.fillStyle = s.color;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI*2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function menuLoop(ts){
+    if (!menuActive) return;
+    const dt = Math.min((ts - menuLastTime)/1000, 0.05) || 0.016;
+    menuLastTime = ts;
+
+    ctx.fillStyle = '#0b0e14';
+    ctx.fillRect(0,0,W,H);
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+    ctx.lineWidth = 1;
+    const gridSize = 60;
+    const t = ts/1000 * 12;
+    const offX = t % gridSize, offY = (t*0.6) % gridSize;
+    for (let x = -offX; x < W; x += gridSize){
+      ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+    }
+    for (let y = -offY; y < H; y += gridSize){
+      ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+    }
+    ctx.restore();
+
+    for (const s of menuSnakes){
+      updateMenuSnake(s, dt);
+      drawMenuSnake(s);
+    }
+
+    requestAnimationFrame(menuLoop);
+  }
+
+  function rand(a,b){ return a + Math.random()*(b-a); }
+  function dist2(x1,y1,x2,y2){ const dx=x1-x2, dy=y1-y2; return dx*dx+dy*dy; }
+
+  function randomPointInWorld(margin){
+    const r = Math.sqrt(Math.random()) * (WORLD_RADIUS - margin);
+    const a = Math.random()*Math.PI*2;
+    return { x: Math.cos(a)*r, y: Math.sin(a)*r };
+  }
+
+  function spawnFood(n){
+    for (let i=0;i<n;i++){
+      const p = randomPointInWorld(20);
+      food.push({ x:p.x, y:p.y, r: rand(3,6), color: `hsl(${Math.floor(rand(0,360))},85%,60%)` });
+    }
+  }
+
+  function dropFoodBurst(x,y,count,spread){
+    for (let i=0;i<count;i++){
+      food.push({
+        x: x + rand(-spread,spread), y: y + rand(-spread,spread),
+        r: rand(4,7), color: `hsl(${Math.floor(rand(0,360))},85%,60%)`
+      });
+    }
+  }
+
+  function makeSnake(opts){
+    const start = randomPointInWorld(WORLD_RADIUS*0.5);
+    const angle = rand(0, Math.PI*2);
+    return {
+      id: opts.id,
+      name: opts.name,
+      color: opts.color,
+      skin: opts.skin || { type:'solid', c1: opts.color },
+      isPlayer: !!opts.isPlayer,
+      isBot: !!opts.isBot,
+      x: start.x, y: start.y,
+      angle: angle,
+      targetAngle: angle,
+      boosting: false,
+      score: 0,
+      alive: true,
+      path: [{x:start.x, y:start.y}],
+      wanderTimer: 0,
+      respawnAt: 0,
+      bodyCache: []
+    };
+  }
+
+  function numSegments(score){
+    return Math.min(14 + Math.floor(score/6), 90);
+  }
+  function segRadius(score){
+    return 8 + Math.min(score/80, 1) * 7;
+  }
+  function segSpacing(score){
+    return segRadius(score) * 0.85;
+  }
+
+  function getBodyPositions(snake){
+    const n = numSegments(snake.score);
+    const spacing = segSpacing(snake.score);
+    const path = snake.path;
+    const result = [];
+    result.push({x: path[0].x, y: path[0].y});
+    for (let i=1; i<n; i++){
+      const targetDist = i*spacing;
+      let accum = 0;
+      let px = path[0].x, py = path[0].y;
+      for (let j=1; j<path.length; j++){
+        const dx = path[j].x - path[j-1].x, dy = path[j].y - path[j-1].y;
+        const segLen = Math.sqrt(dx*dx+dy*dy);
+        if (accum + segLen >= targetDist){
+          const remain = targetDist - accum;
+          const t = segLen === 0 ? 0 : remain/segLen;
+          px = path[j-1].x + dx*t;
+          py = path[j-1].y + dy*t;
+          break;
+        }
+        accum += segLen;
+        px = path[j].x; py = path[j].y;
+      }
+      result.push({x:px, y:py});
+    }
+    return result;
+  }
+
+  function trimPath(snake){
+    const n = numSegments(snake.score);
+    const spacing = segSpacing(snake.score);
+    const needed = n*spacing + 40;
+    let total = 0;
+    let cut = snake.path.length;
+    for (let j=1; j<snake.path.length; j++){
+      const dx = snake.path[j].x-snake.path[j-1].x, dy = snake.path[j].y-snake.path[j-1].y;
+      total += Math.sqrt(dx*dx+dy*dy);
+      if (total > needed){ cut = j+2; break; }
+    }
+    if (cut < snake.path.length) snake.path.length = Math.min(snake.path.length, cut);
+  }
+
+  function updateSnakeMovement(snake, dt){
+    let diff = ((snake.targetAngle - snake.angle + Math.PI*3) % (Math.PI*2)) - Math.PI;
+    const maxTurn = 4.5 * dt;
+    if (Math.abs(diff) < maxTurn) snake.angle = snake.targetAngle;
+    else snake.angle += Math.sign(diff)*maxTurn;
+
+    const baseSpeed = 130;
+    const boostMult = snake.boosting && snake.score > 6 ? 1.9 : 1;
+    const spd = baseSpeed * boostMult * dt;
+    snake.x += Math.cos(snake.angle)*spd;
+    snake.y += Math.sin(snake.angle)*spd;
+
+    snake.path.unshift({x:snake.x, y:snake.y});
+    trimPath(snake);
+
+    if (snake.boosting && snake.score > 6){
+      snake.score -= dt*14;
+      if (snake.score < 0) snake.score = 0;
+      if (Math.random() < 0.55) dropFoodBurst(snake.x, snake.y, 1, 5);
+    }
+  }
+
+  function botAI(bot, dt){
+    bot.wanderTimer -= dt;
+    const distFromCenter = Math.sqrt(bot.x*bot.x + bot.y*bot.y);
+
+    if (distFromCenter > WORLD_RADIUS - 220){
+      bot.targetAngle = Math.atan2(-bot.y, -bot.x) + rand(-0.3,0.3);
+      bot.wanderTimer = 0.6;
+      return;
+    }
+
+    if (bot.wanderTimer <= 0){
+      let nearest = null, nd = Infinity;
+      for (const f of food){
+        const d = dist2(bot.x,bot.y,f.x,f.y);
+        if (d < nd && d < 300*300){ nd = d; nearest = f; }
+      }
+      if (nearest){
+        bot.targetAngle = Math.atan2(nearest.y-bot.y, nearest.x-bot.x);
+      } else {
+        bot.targetAngle += rand(-1.2,1.2);
+      }
+      bot.wanderTimer = rand(0.8, 1.8);
+    }
+    bot.boosting = Math.random() < 0.01;
+  }
+
+  function checkBoundaryDeath(snake){
+    const d = Math.sqrt(snake.x*snake.x + snake.y*snake.y);
+    return d > WORLD_RADIUS;
+  }
+
+  function killSnake(snake){
+    snake.alive = false;
+    const bodies = getBodyPositions(snake);
+    for (const b of bodies){
+      if (Math.random() < 0.6) dropFoodBurst(b.x, b.y, 1, 6);
+    }
+    if (snake.isBot){
+      snake.respawnAt = performance.now() + 2500;
+    } else {
+      endGame();
+    }
+  }
+
+  function handleFoodEating(snake){
+    const headR = segRadius(snake.score) + 4;
+    for (let i=food.length-1; i>=0; i--){
+      const f = food[i];
+      if (dist2(snake.x,snake.y,f.x,f.y) < (headR+f.r)*(headR+f.r)){
+        snake.score += 2;
+        food.splice(i,1);
+      }
+    }
+  }
+
+  function handleSnakeCollisions(){
+    for (const s of snakes){
+      if (!s.alive) continue;
+      const headR = segRadius(s.score);
+      for (const other of snakes){
+        if (other === s || !other.alive) continue;
+        const bodies = other.bodyCache;
+        for (let i=2; i<bodies.length; i++){
+          const b = bodies[i];
+          const otherR = segRadius(other.score);
+          const rr = (headR*0.7 + otherR*0.7);
+          if (dist2(s.x,s.y,b.x,b.y) < rr*rr){
+            killSnake(s);
+            break;
+          }
+        }
+        if (!s.alive) break;
+      }
+    }
+  }
+
+  function respawnBotsIfNeeded(){
+    const now = performance.now();
+    for (const s of snakes){
+      if (s.isBot && !s.alive && now > s.respawnAt){
+        const fresh = makeSnake({id: s.id, isBot:true, name: s.name, color: s.color});
+        Object.assign(s, fresh);
+      }
+    }
+  }
+
+  function worldToScreen(x,y){
+    return { x: x - player.x + W/2, y: y - player.y + H/2 };
+  }
+
+  function getSegmentColor(skin, index, tNow){
+    switch(skin.type){
+      case 'rainbow': {
+        const hue = (index*16 + tNow/15) % 360;
+        return `hsl(${hue},85%,60%)`;
+      }
+      case 'stripe':
+        return (Math.floor(index/2) % 2 === 0) ? skin.c1 : skin.c2;
+      case 'glow':
+      case 'solid':
+      default:
+        return skin.c1;
+    }
+  }
+
+  function draw(){
+    ctx.fillStyle = '#0b0e14';
+    ctx.fillRect(0,0,W,H);
+
+    const camX = player.x, camY = player.y;
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+    ctx.lineWidth = 1;
+    const gridSize = 60;
+    const startX = -((camX - W/2) % gridSize);
+    const startY = -((camY - H/2) % gridSize);
+    for (let x = startX; x < W; x += gridSize){
+      ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+    }
+    for (let y = startY; y < H; y += gridSize){
+      ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+    }
+    ctx.restore();
+
+    // boundary
+    const bpos = worldToScreen(0,0);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(248,113,113,0.65)';
+    ctx.lineWidth = 6;
+    ctx.shadowColor = 'rgba(248,113,113,0.5)';
+    ctx.shadowBlur = 20;
+    ctx.beginPath();
+    ctx.arc(bpos.x, bpos.y, WORLD_RADIUS, 0, Math.PI*2);
+    ctx.stroke();
+    ctx.restore();
+
+    // food
+    for (const f of food){
+      const p = worldToScreen(f.x,f.y);
+      if (p.x < -20 || p.x > W+20 || p.y < -20 || p.y > H+20) continue;
+      ctx.save();
+      ctx.shadowColor = f.color;
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = f.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, f.r, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // snakes
+    const tNow = performance.now();
+    for (const s of snakes){
+      if (!s.alive) continue;
+      const bodies = s.bodyCache;
+      const r = segRadius(s.score);
+      const isGlow = s.skin && s.skin.type === 'glow';
+      for (let i=bodies.length-1; i>=0; i--){
+        const p = worldToScreen(bodies[i].x, bodies[i].y);
+        if (p.x < -40 || p.x > W+40 || p.y < -40 || p.y > H+40) continue;
+        const col = s.skin ? getSegmentColor(s.skin, i, tNow) : s.color;
+        ctx.fillStyle = col;
+        ctx.globalAlpha = i===0 ? 1 : 0.9;
+        if (isGlow){ ctx.shadowColor = col; ctx.shadowBlur = 14; }
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI*2);
+        ctx.fill();
+        if (isGlow) ctx.shadowBlur = 0;
+      }
+      ctx.globalAlpha = 1;
+      // eyes on head
+      const headP = worldToScreen(s.x, s.y);
+      const eyeOff = r*0.5;
+      const ea = s.angle;
+      for (const sign of [-1,1]){
+        const ex = headP.x + Math.cos(ea)*r*0.6 + Math.cos(ea+Math.PI/2)*eyeOff*sign;
+        const ey = headP.y + Math.sin(ea)*r*0.6 + Math.sin(ea+Math.PI/2)*eyeOff*sign;
+        ctx.fillStyle = '#0b0e14';
+        ctx.beginPath();
+        ctx.arc(ex,ey, r*0.18, 0, Math.PI*2);
+        ctx.fill();
+      }
+      // name tag
+      ctx.font = '12px Segoe UI';
+      ctx.fillStyle = 'rgba(230,233,242,0.8)';
+      ctx.textAlign = 'center';
+      ctx.fillText(s.name, headP.x, headP.y - r - 10);
+    }
+
+    drawMinimap();
+  }
+
+  function drawMinimap(){
+    mmCtx.clearRect(0,0,120,120);
+    mmCtx.save();
+    mmCtx.beginPath();
+    mmCtx.arc(60,60,58,0,Math.PI*2);
+    mmCtx.strokeStyle = 'rgba(248,113,113,0.6)';
+    mmCtx.lineWidth = 2;
+    mmCtx.stroke();
+    const scale = 58 / WORLD_RADIUS;
+    for (const s of snakes){
+      if (!s.alive) continue;
+      const mx = 60 + s.x*scale, my = 60 + s.y*scale;
+      mmCtx.fillStyle = s.isPlayer ? '#4ade80' : s.color;
+      mmCtx.beginPath();
+      mmCtx.arc(mx,my, s.isPlayer?4:2.5, 0, Math.PI*2);
+      mmCtx.fill();
+    }
+    mmCtx.restore();
+  }
+
+  function updateLeaderboard(){
+    const sorted = [...snakes].filter(s=>s.alive).sort((a,b)=>b.score-a.score).slice(0,6);
+    lbList.innerHTML = '';
+    sorted.forEach((s,i) => {
+      const li = document.createElement('li');
+      if (s.isPlayer) li.className = 'me';
+      li.innerHTML = `<span class="rank">${i+1}</span><span class="lbName">${s.name}</span><span class="lbScore">${Math.floor(s.score)}</span>`;
+      lbList.appendChild(li);
+    });
+  }
+
+  function gameLoop(ts){
+    if (!running) return;
+    if (paused){
+      lastTime = ts;
+      requestAnimationFrame(gameLoop);
+      return;
+    }
+    const dt = Math.min((ts - lastTime) / 1000, 0.05) || 0.016;
+    lastTime = ts;
+
+    if (player && player.alive){
+      const dx = mouse.x - W/2, dy = mouse.y - H/2;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2){
+        player.targetAngle = Math.atan2(dy,dx);
+      }
+      player.boosting = boosting;
+    }
+
+    for (const s of snakes){
+      if (!s.alive) continue;
+      if (s.isBot) botAI(s, dt);
+      updateSnakeMovement(s, dt);
+      if (checkBoundaryDeath(s)){ killSnake(s); continue; }
+      handleFoodEating(s);
+    }
+
+    for (const s of snakes){ s.bodyCache = s.alive ? getBodyPositions(s) : []; }
+    handleSnakeCollisions();
+    respawnBotsIfNeeded();
+
+    while (food.length < FOOD_COUNT) spawnFood(1);
+
+    if (player){
+      lenVal.textContent = numSegments(player.score);
+      scoreVal.textContent = Math.max(0,Math.floor(player.score));
+      const fuelPct = Math.max(0, Math.min(100, (player.score/150)*100));
+      boostFill.style.width = fuelPct + '%';
+      boostFill.style.background = player.boosting
+        ? 'linear-gradient(90deg, #fb923c, #facc15)'
+        : 'linear-gradient(90deg, #4ade80, #22d3ee)';
+    }
+    updateLeaderboard();
+
+    draw();
+    requestAnimationFrame(gameLoop);
+  }
+
+  canvas.addEventListener('mousemove', (e) => {
+    mouse.x = e.clientX; mouse.y = e.clientY;
+  });
+  canvas.addEventListener('mousedown', (e) => { if (e.button === 0) boosting = true; });
+  window.addEventListener('mouseup', () => boosting = false);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') { boosting = true; e.preventDefault(); }
+    if (e.code === 'Escape' && running) { togglePause(); e.preventDefault(); }
+  });
+  window.addEventListener('keyup', (e) => { if (e.code === 'Space') boosting = false; });
+
+  function togglePause(){
+    paused = !paused;
+    boosting = false;
+    pauseOverlay.classList.toggle('hidden', !paused);
+  }
+  resumeBtn.addEventListener('click', () => togglePause());
+  restartBtn.addEventListener('click', () => {
+    paused = false;
+    pauseOverlay.classList.add('hidden');
+    startGame();
+  });
+  quitBtn.addEventListener('click', () => {
+    paused = false;
+    running = false;
+    pauseOverlay.classList.add('hidden');
+    overlay.classList.remove('hidden');
+    document.querySelector('#overlay h1').textContent = 'Slither.io';
+    startBtn.textContent = 'Play';
+    menuActive = true;
+    menuLastTime = performance.now();
+    requestAnimationFrame(menuLoop);
+  });
+
+  let steerTouchId = null;
+  canvas.addEventListener('touchstart', (e) => {
+    for (const t of e.changedTouches){
+      if (steerTouchId === null){
+        steerTouchId = t.identifier;
+        mouse.x = t.clientX; mouse.y = t.clientY;
+      }
+    }
+    e.preventDefault();
+  }, {passive:false});
+  canvas.addEventListener('touchmove', (e) => {
+    for (const t of e.changedTouches){
+      if (t.identifier === steerTouchId){
+        mouse.x = t.clientX; mouse.y = t.clientY;
+      }
+    }
+    e.preventDefault();
+  }, {passive:false});
+  canvas.addEventListener('touchend', (e) => {
+    for (const t of e.changedTouches){
+      if (t.identifier === steerTouchId) steerTouchId = null;
+    }
+  });
+  canvas.addEventListener('touchcancel', () => { steerTouchId = null; });
+
+  const boostBtn = document.getElementById('boostBtn');
+  function boostOn(e){ boosting = true; boostBtn.classList.add('active'); if (e) e.preventDefault(); }
+  function boostOff(e){ boosting = false; boostBtn.classList.remove('active'); if (e) e.preventDefault(); }
+  boostBtn.addEventListener('touchstart', boostOn, {passive:false});
+  boostBtn.addEventListener('touchend', boostOff, {passive:false});
+  boostBtn.addEventListener('touchcancel', boostOff, {passive:false});
+  boostBtn.addEventListener('mousedown', boostOn);
+  window.addEventListener('mouseup', boostOff);
+
+  function endGame(){
+    running = false;
+    const finalScore = Math.floor(player.score);
+    overlay.classList.remove('hidden');
+    document.querySelector('#overlay h1').textContent = 'Game Over';
+    document.querySelector('#overlay p').textContent = `You reached a length of ${numSegments(player.score)} with a score of ${finalScore}. Try again?`;
+    startBtn.textContent = 'Play Again';
+    menuActive = true;
+    menuLastTime = performance.now();
+    requestAnimationFrame(menuLoop);
+  }
+
+  function startGame(){
+    menuActive = false;
+    food = [];
+    snakes = [];
+    spawnFood(FOOD_COUNT);
+
+    const name = (nameInput.value || 'Player').slice(0,16);
+    player = makeSnake({ id:'player', isPlayer:true, name, color: selectedSkin.c1, skin: selectedSkin });
+    snakes.push(player);
+
+    for (let i=0;i<BOT_COUNT;i++){
+      snakes.push(makeSnake({
+        id: 'bot'+i, isBot:true,
+        name: BOT_NAMES[i % BOT_NAMES.length],
+        color: BOT_COLORS[i % BOT_COLORS.length]
+      }));
+    }
+
+    mouse.x = W/2 + 1; mouse.y = H/2;
+    boosting = false;
+    running = true;
+    overlay.classList.add('hidden');
+    lastTime = performance.now();
+    requestAnimationFrame(gameLoop);
+  }
+
+  startBtn.addEventListener('click', startGame);
+  nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') startGame(); });
+
+  initMenuSnakes();
+  menuLastTime = performance.now();
+  requestAnimationFrame(menuLoop);
+})();
+</script>
+</body>
+</html>
